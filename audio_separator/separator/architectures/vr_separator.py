@@ -161,7 +161,7 @@ class VRSeparator(CommonSeparator):
         if return_numpy:
             self.clear_file_specific_paths()
             mix = self.prepare_mix(audio_file_path)
-            input_frames = mix.shape[-1]
+            self.output_wave_length = mix.shape[-1]
             mix = self._pad_short_mix(mix)
         else:
             self.audio_file_path = audio_file_path
@@ -240,15 +240,12 @@ class VRSeparator(CommonSeparator):
             self.logger.warning(f"The output_single_stem setting '{self.output_single_stem}' does not match any of the output files: '{self.primary_stem_name}' and '{self.secondary_stem_name}'. For this model '{self.model_name}', the output_single_stem setting will be ignored and all output files will be saved.")
 
         if return_numpy:
-            # Arrays are returned at self.sample_rate; file output keeps its fixed 44100 Hz resampling below.
             stems = {}
             for stem_name, spec in ((self.primary_stem_name, y_spec), (self.secondary_stem_name, v_spec)):
                 if self.output_single_stem and self.output_single_stem.lower() != stem_name.lower():
                     continue
-                source = self.spec_to_wav(spec)
-                if self.model_samplerate != self.sample_rate:
-                    source = librosa.resample(source, orig_sr=self.model_samplerate, target_sr=self.sample_rate)
-                stems[stem_name] = self._prepare_numpy_stem(source[:, :input_frames].T)
+                source = self._prepare_source_for_output(self.spec_to_wav(spec).T)
+                stems[stem_name] = self._prepare_numpy_stem(source)
             return stems
 
         # Save and process the primary stem if needed

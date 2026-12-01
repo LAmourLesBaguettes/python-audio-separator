@@ -21,7 +21,7 @@ def use_portable_vr_resampler(monkeypatch):
     monkeypatch.setattr(spec_utils, "wav_resolution", "polyphase")
 
 
-def _make_vr_separator(tmp_path, input_audio, vr_model_param="4band_v2", high_end_process=False):
+def _make_vr_separator(tmp_path, input_audio, vr_model_param="4band_v2", high_end_process=False, sample_rate=SAMPLE_RATE):
     input_path = tmp_path / "input.wav"
     sf.write(input_path, input_audio, SAMPLE_RATE, subtype="PCM_16")
 
@@ -47,7 +47,7 @@ def _make_vr_separator(tmp_path, input_audio, vr_model_param="4band_v2", high_en
         "enable_denoise": False,
         "output_single_stem": "Vocals",
         "invert_using_spec": False,
-        "sample_rate": SAMPLE_RATE,
+        "sample_rate": sample_rate,
         "use_soundfile": True,
     }
     separator = VRSeparator(common_config, {"high_end_process": high_end_process})
@@ -72,15 +72,17 @@ def test_vr_separation_preserves_input_length(tmp_path, input_frames, high_end_p
     assert output_info.frames == input_frames
 
 
-def test_vr_separation_preserves_input_length_after_output_resampling(tmp_path):
-    input_frames = 4080
+@pytest.mark.parametrize("sample_rate", [44100, 48000])
+def test_vr_separation_preserves_input_length_after_output_resampling(tmp_path, sample_rate):
+    input_frames = 4081
     input_audio = np.zeros((input_frames, 2), dtype=np.float32)
-    separator, input_path, output_dir = _make_vr_separator(tmp_path, input_audio, vr_model_param="1band_sr32000_hl512")
+    separator, input_path, output_dir = _make_vr_separator(tmp_path, input_audio, vr_model_param="1band_sr32000_hl512", sample_rate=sample_rate)
 
     output_files = separator.separate(str(input_path))
 
     output_info = sf.info(output_dir / output_files[0])
-    assert output_info.frames == input_frames
+    assert output_info.samplerate == sample_rate
+    assert output_info.frames == (input_frames * sample_rate + SAMPLE_RATE - 1) // SAMPLE_RATE
 
 
 def test_vr_separation_reconstructs_audio_after_last_hop_boundary(tmp_path):
